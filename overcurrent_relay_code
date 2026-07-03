@@ -1,0 +1,8 @@
+function trip_time = idmt_relay(I_measured, I_pickup, TMS)
+    if I_measured > I_pickup
+        M = I_measured / I_pickup;
+        trip_time = TMS * (0.14 / (M^0.02 - 1));
+    else
+        trip_time = inf;
+    end
+end
