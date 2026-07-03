@@ -1,0 +1,140 @@
+
+clear; clc; close all;
+
+%% ------------------------------------------------------------------
+%  1. Enter your results here (already filled in from your test runs)
+%  ------------------------------------------------------------------
+% Location is percent of line length (0-100)
+% FaultType: 'LG' or '3ph'
+% FaultR: fault resistance in ohms
+% OC_tripTime: overcurrent relay trip time (s)
+% DistZone: 0 = no zone / failed, 1/2/3 = zone number (use the FIRST
+%           stable zone reached, or the final one -- see notes column)
+% DistTrip: distance relay trip time (s), NaN if it never tripped
+%           within the simulated fault duration
+
+runs = { ...
+ 'Run',  'Location_pct', 'FaultType', 'FaultR_ohm', 'OC_tripTime_s', 'DistZone', 'DistTrip_s', 'Notes'
+    1,      50,           "LG",         0,            0.2536,          1,          0.0106,   "zone drifted 1->2"
+    2,      50,           "3ph",        0,            0.2462,          1,          0.0062,   "stable zone 1"
+    3,      20,           "LG",         0,            0.2201,          1,          0.0064,   "stable zone 1"
+    4,      90,           "LG",         0,            0.3769,          3,          1.03,     "zone drifted 2->3, needed extended fault"
+    5,      20,           "3ph",        0,            0.1974,          1,          0.0038,   "stable zone 1"
+    6,      90,           "3ph",        0,            0.3024,          2,          NaN,      "stable zone 2, fault too short to trip"
+    7,      50,           "LG",         10,           0.3206,          2,          NaN,      "fault too short to trip"
+    8,      50,           "LG",         50,           0.4300,          0,          NaN,      "relay FAILED to classify - no zone detected"
+};
+
+varNames = runs(1,:);
+T = cell2table(runs(2:end,:), 'VariableNames', varNames);
+disp(T)
+
+%% ------------------------------------------------------------------
+%  2. Plot 1: OC relay trip time vs fault LOCATION (0 ohm faults only)
+%  ------------------------------------------------------------------
+loc_mask = (T.FaultR_ohm == 0);
+locT = T(loc_mask, :);
+
+figure('Name','TripTime_vs_Location','Color','w');
+hold on; grid on; box on;
+locs = unique(locT.Location_pct);
+lg_vals  = zeros(size(locs));
+ph_vals  = zeros(size(locs));
+for i = 1:numel(locs)
+    lg_vals(i) = locT.OC_tripTime_s(locT.Location_pct==locs(i) & locT.FaultType=="LG");
+    ph_row = locT.OC_tripTime_s(locT.Location_pct==locs(i) & locT.FaultType=="3ph");
+    if isempty(ph_row); ph_vals(i) = NaN; else; ph_vals(i) = ph_row; end
+end
+plot(locs, lg_vals, '-o', 'LineWidth', 2, 'MarkerSize', 8, 'DisplayName', 'L-G fault');
+plot(locs, ph_vals, '-s', 'LineWidth', 2, 'MarkerSize', 8, 'DisplayName', '3-phase fault');
+xlabel('Fault location (% of line length)');
+ylabel('Overcurrent relay trip time (s)');
+title('Overcurrent Relay Trip Time vs Fault Location');
+legend('Location','best');
+saveas(gcf, 'OC_TripTime_vs_Location.png');
+
+%% ------------------------------------------------------------------
+%  3. Plot 2: OC relay trip time vs FAULT RESISTANCE (L-G, 50% only)
+%  ------------------------------------------------------------------
+res_mask = (T.Location_pct == 50) & (T.FaultType == "LG");
+resT = T(res_mask, :);
+resT = sortrows(resT, 'FaultR_ohm');
+
+figure('Name','TripTime_vs_FaultResistance','Color','w');
+hold on; grid on; box on;
+bar(categorical(string(resT.FaultR_ohm)+" ohm"), resT.OC_tripTime_s, 'FaceColor',[0.2 0.5 0.8]);
+ylabel('Overcurrent relay trip time (s)');
+xlabel('Fault resistance');
+title('Overcurrent Relay Trip Time vs Fault Resistance (L-G fault, 50% location)');
+for i = 1:height(resT)
+    text(i, resT.OC_tripTime_s(i)+0.01, sprintf('%.3f s', resT.OC_tripTime_s(i)), ...
+        'HorizontalAlignment','center','FontWeight','bold');
+end
+saveas(gcf, 'OC_TripTime_vs_FaultResistance.png');
+
+%% ------------------------------------------------------------------
+%  4. Plot 3: Distance relay zone classification vs location & type
+%  ------------------------------------------------------------------
+figure('Name','DistanceRelay_Zone_vs_Location','Color','w');
+hold on; grid on; box on;
+lg_zone = zeros(size(locs));
+ph_zone = zeros(size(locs));
+for i = 1:numel(locs)
+    lg_zone(i) = locT.DistZone(locT.Location_pct==locs(i) & locT.FaultType=="LG");
+    ph_row = locT.DistZone(locT.Location_pct==locs(i) & locT.FaultType=="3ph");
+    if isempty(ph_row); ph_zone(i) = NaN; else; ph_zone(i) = ph_row; end
+end
+plot(locs, lg_zone, '-o', 'LineWidth', 2, 'MarkerSize', 10, 'DisplayName', 'L-G fault (final zone)');
+plot(locs, ph_zone, '-s', 'LineWidth', 2, 'MarkerSize', 10, 'DisplayName', '3-phase fault');
+yticks([0 1 2 3]);
+yticklabels({'No zone / fail','Zone 1','Zone 2','Zone 3'});
+ylim([-0.5 3.5]);
+xlabel('Fault location (% of line length)');
+ylabel('Zone classification');
+title('Distance Relay Zone Classification vs Fault Location and Type');
+legend('Location','best');
+saveas(gcf, 'DistanceRelay_Zone_vs_Location.png');
+
+%% ------------------------------------------------------------------
+%  5. Plot 4: Distance relay zone vs fault resistance (the key finding)
+%  ------------------------------------------------------------------
+figure('Name','DistanceRelay_Zone_vs_FaultResistance','Color','w');
+hold on; grid on; box on;
+bar(categorical(string(resT.FaultR_ohm)+" ohm"), resT.DistZone, 'FaceColor',[0.8 0.3 0.3]);
+yticks([0 1 2 3]);
+yticklabels({'No zone / FAILED','Zone 1','Zone 2','Zone 3'});
+ylim([0 3.5]);
+ylabel('Zone classification');
+xlabel('Fault resistance');
+title('Distance Relay Zone vs Fault Resistance (L-G fault, 50% location) - Failure at 50\Omega');
+for i = 1:height(resT)
+    lbl = "Zone " + resT.DistZone(i);
+    if resT.DistZone(i) == 0
+        lbl = "FAILED";
+    end
+    text(i, resT.DistZone(i)+0.1, lbl, 'HorizontalAlignment','center','FontWeight','bold');
+end
+saveas(gcf, 'DistanceRelay_Zone_vs_FaultResistance.png');
+
+%% ------------------------------------------------------------------
+%  6. Plot 5: Head-to-head trip time comparison (Zone-1 cases only,
+%     where both relays actually tripped and numbers are directly
+%     comparable)
+%  ------------------------------------------------------------------
+z1_mask = (T.DistZone == 1) & ~isnan(T.DistTrip_s);
+z1T = T(z1_mask, :);
+
+figure('Name','Head_to_Head_TripTime','Color','w');
+X = categorical(compose('%dpct-%s', z1T.Location_pct, z1T.FaultType));
+X = reordercats(X, string(X));
+Y = [z1T.OC_tripTime_s, z1T.DistTrip_s];
+b = bar(X, Y, 'grouped');
+b(1).FaceColor = [0.2 0.5 0.8];
+b(2).FaceColor = [0.9 0.6 0.1];
+ylabel('Trip time (s)');
+title('Overcurrent vs Distance Relay Trip Time (Zone 1 cases)');
+legend({'Overcurrent relay','Distance relay'}, 'Location','best');
+grid on;
+saveas(gcf, 'HeadToHead_TripTime_Zone1.png');
+
+fprintf('\nAll plots generated and saved as PNG files in the current folder.\n');
