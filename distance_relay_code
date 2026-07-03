@@ -1,0 +1,16 @@
+function [zone, trip_zone1, trip_zone2, trip_zone3] = distance_relay(V, I, Z1_line)
+    Z_measured = V / I;
+    Z1_setting = 0.8 * Z1_line;
+    Z2_setting = 1.2 * Z1_line;
+    Z3_setting = 2.0 * Z1_line;
+    
+    trip_zone1 = 0; trip_zone2 = 0; trip_zone3 = 0; zone = 0;
+    
+    if Z_measured <= Z1_setting
+        zone = 1; trip_zone1 = 1;
+    elseif Z_measured <= Z2_setting
+        zone = 2; trip_zone2 = 1;
+    elseif Z_measured <= Z3_setting
+        zone = 3; trip_zone3 = 1;
+    end
+end
